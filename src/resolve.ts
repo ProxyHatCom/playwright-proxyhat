@@ -14,6 +14,19 @@ export interface CredentialOptions {
   baseUrl?: string;
 }
 
+/**
+ * A city is only resolvable together with its region (`-city-` needs a
+ * `-region-` before it). Fail loudly instead of sending a username the gateway
+ * cannot resolve.
+ */
+export function assertCityHasRegion(targeting: { region?: string; city?: string }, pkg: string): void {
+  if (targeting.city && !targeting.region) {
+    throw new Error(
+      `${pkg}: \`city\` ("${targeting.city}") requires \`region\` — pass both (e.g. region: "california", city: "los_angeles").`,
+    );
+  }
+}
+
 function env(name: string): string | undefined {
   const value = typeof process !== "undefined" ? process.env?.[name] : undefined;
   return value?.trim() || undefined;
@@ -42,16 +55,25 @@ export async function resolveCredentials(options: CredentialOptions = {}): Promi
   const client = new ProxyHat({ apiKey, baseUrl: options.baseUrl });
   const list = await client.sub_users.list();
   const want = (options.subUser ?? env("PROXYHAT_SUBUSER"))?.trim();
-  const usable = list.filter(
-    (s) => !s.suspended_at && (s.traffic_limit === 0 || s.used_traffic < s.traffic_limit),
-  );
+  // Only a sub-user that can authenticate right now: lifecycle "active" (a
+  // missing field counts as active), not still provisioning, not suspended, and
+  // not out of traffic. `traffic_limit` only caps when `is_traffic_limited` is
+  // set; a limited sub-user with limit 0 has no traffic at all.
+  const usable = list.filter((s) => {
+    const x = s as typeof s & { lifecycle_status?: string; provisioning?: boolean };
+    if (x.lifecycle_status && x.lifecycle_status !== "active") return false;
+    if (x.provisioning) return false;
+    if (s.suspended_at) return false;
+    if (s.is_traffic_limited && s.used_traffic >= s.traffic_limit) return false;
+    return true;
+  });
   const chosen = want ? list.find((s) => s.uuid === want || s.name === want) : usable[0];
 
   if (!chosen?.proxy_username || !chosen?.proxy_password) {
     throw new Error(
       want
         ? `playwright-proxyhat: no sub-user matched "${want}" (or it has no proxy credentials).`
-        : "playwright-proxyhat: no usable sub-user found (all suspended or out of traffic). " +
+        : "playwright-proxyhat: no usable sub-user found (all suspended, still provisioning or out of traffic). " +
           "Create one, top up, or pass { subUser }.",
     );
   }

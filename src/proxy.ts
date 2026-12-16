@@ -7,6 +7,8 @@ import {
   type ProxyProtocol,
 } from "proxyhat";
 
+import { assertCityHasRegion } from "./resolve.js";
+
 export interface ResolvedCredentials {
   /** Sub-user gateway login (`proxy_username`). */
   username: string;
@@ -65,6 +67,7 @@ export function buildPlaywrightProxy(
 ): PlaywrightProxy {
   const sticky = options.sticky !== false;
   const base: ConnectionTargeting = { ...options.targeting };
+  assertCityHasRegion(base, "playwright-proxyhat");
 
   let targeting: ConnectionTargeting;
   if (sticky) {

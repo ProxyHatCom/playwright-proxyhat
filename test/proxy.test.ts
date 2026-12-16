@@ -34,11 +34,11 @@ describe("buildPlaywrightProxy", () => {
   it("reflects geo targeting in the username", () => {
     const proxy = buildPlaywrightProxy(creds, {
       sticky: false,
-      targeting: { country: "us", region: "california", city: "new york", filter: "high" },
+      targeting: { country: "us", region: "california", city: "los angeles", filter: "high" },
     });
     expect(proxy.username).toContain("country-us");
     expect(proxy.username).toContain("region-california");
-    expect(proxy.username).toContain("city-new_york");
+    expect(proxy.username).toContain("city-los_angeles");
     expect(proxy.username).toContain("filter-high");
   });
 
@@ -55,5 +55,13 @@ describe("buildPlaywrightProxy", () => {
   it("omits bypass when not set", () => {
     const proxy = buildPlaywrightProxy(creds, {});
     expect(proxy.bypass).toBeUndefined();
+  });
+});
+
+describe("city requires region", () => {
+  it("rejects a city without a region", () => {
+    expect(() => buildPlaywrightProxy(creds, { targeting: { country: "us", city: "los_angeles" } })).toThrow(
+      /requires `region`/,
+    );
   });
 });
