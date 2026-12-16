@@ -13,7 +13,7 @@ Route [Playwright](https://playwright.dev) browsers through [ProxyHat](https://p
 
 ## Why
 
-Driving a browser from datacenter IPs gets you blocked, CAPTCHA'd, and rate-limited. This package plugs ProxyHat's residential IPs (50M+ across 148+ countries) into Playwright through its first-class proxy option — set at launch, or **per browser context**, which is the real hook: Playwright isolates each context (its own cookies, storage, and IP), so this package maps **each context to one pinned residential IP**, mimicking a real user. No boilerplate; works with Chromium, Firefox, and WebKit.
+Driving a browser from datacenter IPs gets you blocked, CAPTCHA'd, and rate-limited. This package plugs ProxyHat's residential IPs (50M+ across 195+ countries) into Playwright through its first-class proxy option — set at launch, or **per browser context**, which is the real hook: Playwright isolates each context (its own cookies, storage, and IP), so this package maps **each context to one pinned residential IP**, mimicking a real user. No boilerplate; works with Chromium, Firefox, and WebKit.
 
 ## Install
 
@@ -21,7 +21,7 @@ Driving a browser from datacenter IPs gets you blocked, CAPTCHA'd, and rate-limi
 npm install playwright-proxyhat
 ```
 
-`playwright` is a peer dependency — bring your own version (`>=1.30`).
+`playwright` is a peer dependency — bring your own version (`>=1.30 <2`).
 
 ## Quick start
 
@@ -63,7 +63,7 @@ const context = await newProxyHatContext(browser, {
   targeting: {
     country: "us",      // ISO code or "any" (default)
     region: "california",
-    city: "new_york",
+    city: "los_angeles",
     filter: "high",     // AI IP-quality tier
   },
   stickyTtl: "30m",     // sticky-session lifetime (default "30m")
@@ -140,9 +140,18 @@ const proxy = buildPlaywrightProxy(credentials, { targeting: { country: "us" } }
 // -> { server: "http://gate.proxyhat.com:8080", username: "…-country-us-sid-…-ttl-30m", password: "…" }
 ```
 
+## Parallel use
+
+One session id per worker. Each context gets its own session id by default, so run one context per parallel worker. A single sid saturates at roughly 4-5 parallel tunnels, so do not share one context (or one `sticky` session id via `targeting`) across many pages loading at once. For scraping and search at volume pass `sticky: false` to rotate instead.
+
 ## How it works
 
 `proxyhatProxy` (and `newProxyHatContext`) resolves your gateway credentials once (via the official [`proxyhat`](https://www.npmjs.com/package/proxyhat) SDK), then builds a Playwright proxy object: `server` points at the ProxyHat gateway (`gate.proxyhat.com:8080` for HTTP, `:1080` for SOCKS5) and `username` carries the targeting grammar. With stickiness on it mints a `sid`/`ttl` so the context keeps one pinned IP; with `sticky: false` it omits the `sid` so the gateway hands out a fresh residential IP per connection.
+
+## More
+
+- Connection grammar and gateway reference: <https://docs.proxyhat.com/connecting>
+- Agent-oriented notes for this package: [AGENTS.md](./AGENTS.md)
 
 ## License
 
