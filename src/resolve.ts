@@ -20,7 +20,8 @@ export interface CredentialOptions {
  * cannot resolve.
  */
 export function assertCityHasRegion(targeting: { region?: string; city?: string }, pkg: string): void {
-  if (targeting.city && !targeting.region) {
+  const region = targeting.region?.trim().toLowerCase();
+  if (targeting.city && (!region || region === "any")) {
     throw new Error(
       `${pkg}: \`city\` ("${targeting.city}") requires \`region\` — pass both (e.g. region: "california", city: "los_angeles").`,
     );

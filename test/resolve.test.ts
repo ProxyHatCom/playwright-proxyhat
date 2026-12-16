@@ -90,3 +90,14 @@ describe("resolveCredentials", () => {
     expect(await resolveCredentials({ apiKey: "ph_key" })).toEqual({ username: "gwu", password: "gwp" });
   });
 });
+
+describe("assertCityHasRegion region 'any'", () => {
+  it("treats region 'any' / empty / blank as missing", async () => {
+    const { assertCityHasRegion } = await import("../src/resolve.js");
+    expect(() => assertCityHasRegion({ region: "any", city: "los_angeles" }, "x")).toThrow(/requires `region`/);
+    expect(() => assertCityHasRegion({ region: " ANY ", city: "los_angeles" }, "x")).toThrow();
+    expect(() => assertCityHasRegion({ region: "", city: "los_angeles" }, "x")).toThrow();
+    expect(() => assertCityHasRegion({ region: "california", city: "los_angeles" }, "x")).not.toThrow();
+    expect(() => assertCityHasRegion({ region: "any" }, "x")).not.toThrow();
+  });
+});

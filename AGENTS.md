@@ -4,7 +4,7 @@ Builds Playwright `proxy` settings for ProxyHat; one pinned IP per browser conte
 
 - Install: `npm install playwright-proxyhat` (Node >= 18). Peer: `playwright >=1.30 <2`.
 - Credentials (any one way): `PROXYHAT_API_KEY` (auto-picks an active sub-user, or `PROXYHAT_SUBUSER` to name one) or `PROXYHAT_USERNAME` + `PROXYHAT_PASSWORD` (sub-user gateway login).
-- Gateway: `gate.proxyhat.com` — HTTP `8080`, SOCKS5 `1080` (use `socks5h` so DNS resolves at the gateway).
+- Gateway: `gate.proxyhat.com` — HTTP `8080`, SOCKS5 `1080` (use `socks5h://` where the client supports it; Chromium/Playwright/Puppeteer don't, so use `http://` there).
 - Targeting lives in the proxy username: `-country-xx[-region-r][-city-c][-sid-<hex>-ttl-<dur>]`. Docs: https://docs.proxyhat.com/connecting
 
 ## Traps
