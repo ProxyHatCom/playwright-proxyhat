@@ -13,7 +13,7 @@ Route [Playwright](https://playwright.dev) browsers through [ProxyHat](https://p
 
 ## Why
 
-Driving a browser from datacenter IPs gets you blocked, CAPTCHA'd, and rate-limited. This package plugs ProxyHat's residential IPs (50M+ across 195+ countries) into Playwright through its first-class proxy option — set at launch, or **per browser context**, which is the real hook: Playwright isolates each context (its own cookies, storage, and IP), so this package maps **each context to one pinned residential IP**, mimicking a real user. No boilerplate; works with Chromium, Firefox, and WebKit.
+Driving a browser from datacenter IPs gets you blocked, CAPTCHA'd, and rate-limited. This package plugs ProxyHat's residential IPs (50M+ across 150+ countries) into Playwright through its first-class proxy option — set at launch, or **per browser context**, which is the real hook: Playwright isolates each context (its own cookies, storage, and IP), so this package maps **each context to one pinned residential IP**, mimicking a real user. No boilerplate; works with Chromium, Firefox, and WebKit.
 
 ## Install
 
