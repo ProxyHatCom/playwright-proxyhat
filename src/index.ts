@@ -1,11 +1,14 @@
 import type { Browser, BrowserContext, BrowserContextOptions } from "playwright";
 import { buildPlaywrightProxy, type PlaywrightProxy, type ProxyHatProxyOptions } from "./proxy.js";
 import { resolveCredentials, type CredentialOptions } from "./resolve.js";
+import { startLocalForwarder, type ProxyHatForwarder } from "./forwarder.js";
 
 export type { PlaywrightProxy, ProxyHatProxyOptions, ResolvedCredentials } from "./proxy.js";
 export type { CredentialOptions } from "./resolve.js";
 export { buildPlaywrightProxy } from "./proxy.js";
 export { resolveCredentials } from "./resolve.js";
+export type { ProxyHatForwarder } from "./forwarder.js";
+export { startLocalForwarder } from "./forwarder.js";
 
 /** Credentials + targeting for the ProxyHat gateway. */
 export interface ProxyHatOptions extends CredentialOptions, ProxyHatProxyOptions {}
@@ -14,6 +17,15 @@ export interface ProxyHatOptions extends CredentialOptions, ProxyHatProxyOptions
 export interface NewProxyHatContextOptions extends ProxyHatOptions {
   /** Extra options passed to `browser.newContext` (merged; our `proxy` wins). */
   contextOptions?: BrowserContextOptions;
+  /**
+   * Route the context through a credential-free local forwarder (default
+   * `true`) so the browser never holds the proxy password. Playwright's
+   * Chromium hangs on Google/YouTube when it holds proxy credentials
+   * (HTTP/2 `ACCEPT_CH` + 407 interception, microsoft/playwright#40194).
+   * The forwarder stops when the context closes. `false` passes the
+   * credentials to Playwright directly (the pre-0.3 behaviour).
+   */
+  localForwarder?: boolean;
 }
 
 /**
@@ -33,6 +45,10 @@ export interface NewProxyHatContextOptions extends ProxyHatOptions {
  *
  * By default the proxy is a pinned **sticky** residential IP; pass
  * `sticky: false` for a fresh rotating IP per connection.
+ *
+ * The returned object carries the gateway credentials. In Chromium, prefer
+ * {@link proxyhatForwarder} (or {@link newProxyHatContext}): Playwright's
+ * Chromium hangs on Google/YouTube when it holds proxy credentials.
  */
 export async function proxyhatProxy(options: ProxyHatOptions = {}): Promise<PlaywrightProxy> {
   const credentials = await resolveCredentials(options);
@@ -73,5 +89,41 @@ export async function newProxyHatContext(
   options: NewProxyHatContextOptions = {},
 ): Promise<BrowserContext> {
   const proxy = await proxyhatProxy(options);
-  return browser.newContext({ ...options.contextOptions, proxy });
+  if (options.localForwarder === false) {
+    return browser.newContext({ ...options.contextOptions, proxy });
+  }
+  const forwarder = await startLocalForwarder(proxy);
+  let context: BrowserContext;
+  try {
+    context = await browser.newContext({ ...options.contextOptions, proxy: forwarder.proxy });
+  } catch (error) {
+    await forwarder.close();
+    throw error;
+  }
+  context.on("close", () => {
+    void forwarder.close();
+  });
+  return context;
+}
+
+/**
+ * Resolve credentials and start a credential-free local forwarder to the
+ * ProxyHat gateway. Pass `forwarder.proxy` to `chromium.launch` or
+ * `browser.newContext`; the browser never sees the proxy password, which
+ * avoids Playwright's Chromium hang on Google/YouTube
+ * (microsoft/playwright#40194).
+ *
+ * ```ts
+ * const forwarder = await proxyhatForwarder({ apiKey, targeting: { country: "us" } });
+ * const browser = await chromium.launch({ proxy: forwarder.proxy });
+ * // ...
+ * await browser.close();
+ * await forwarder.close();
+ * ```
+ *
+ * The targeting (and the sticky session id) is fixed when the forwarder
+ * starts: one forwarder = one exit IP when sticky.
+ */
+export async function proxyhatForwarder(options: ProxyHatOptions = {}): Promise<ProxyHatForwarder> {
+  return startLocalForwarder(await proxyhatProxy(options));
 }
