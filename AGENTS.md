@@ -14,6 +14,7 @@ Builds Playwright `proxy` settings for ProxyHat; one pinned IP per browser conte
 - Auto-pick only uses sub-users that are `lifecycle_status: active`, not provisioning, not suspended, and (when `is_traffic_limited`) under their limit; `traffic_limit: 0` on a limited sub-user means no traffic.
 - Never give Chromium the gateway credentials directly (`proxyhatProxy` / `proxyhatContextOptions` in `newContext` or `launch`): Google/YouTube then hang until timeout (playwright#40194, HTTP/2 `ACCEPT_CH`). Use `newProxyHatContext` (forwarder by default) or `proxyhatForwarder()`. Don't "fix" it with `--disable-http2`: HTTP/1.1 to Google is a bot signal.
 - The forwarder binds `127.0.0.1` only. Never bind `0.0.0.0` to serve a remote browser (`connect`/`connectOverCDP`): that is an open relay spending paid traffic. Run `proxyhatForwarder()` next to the browser instead.
+- The forwarder itself has no password (Chromium must not hold one). Never add proxy auth to it for "security": the hang returns. Shared machines use `localForwarder: false` / `PROXYHAT_LOCAL_FORWARDER=0`.
 - Never hard-code or log credentials.
 
 ## Develop

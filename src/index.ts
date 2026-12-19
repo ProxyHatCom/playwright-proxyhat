@@ -23,7 +23,10 @@ export interface NewProxyHatContextOptions extends ProxyHatOptions {
    * Chromium hangs on Google/YouTube when it holds proxy credentials
    * (HTTP/2 `ACCEPT_CH` + 407 interception, microsoft/playwright#40194).
    * The forwarder stops when the context closes. `false` passes the
-   * credentials to Playwright directly (the pre-0.3 behaviour).
+   * credentials to Playwright directly (the pre-0.3 behaviour). When unset,
+   * `PROXYHAT_LOCAL_FORWARDER=0` (or `false` / `off`) also turns it off: for
+   * a browser on another host (`connect` / `connectOverCDP`), which cannot
+   * reach this machine's `127.0.0.1`.
    */
   localForwarder?: boolean;
 }
@@ -89,7 +92,7 @@ export async function newProxyHatContext(
   options: NewProxyHatContextOptions = {},
 ): Promise<BrowserContext> {
   const proxy = await proxyhatProxy(options);
-  if (options.localForwarder === false) {
+  if (!useLocalForwarder(options.localForwarder)) {
     return browser.newContext({ ...options.contextOptions, proxy });
   }
   const forwarder = await startLocalForwarder(proxy);
@@ -126,4 +129,10 @@ export async function newProxyHatContext(
  */
 export async function proxyhatForwarder(options: ProxyHatOptions = {}): Promise<ProxyHatForwarder> {
   return startLocalForwarder(await proxyhatProxy(options));
+}
+
+function useLocalForwarder(option: boolean | undefined): boolean {
+  if (option !== undefined) return option;
+  const value = typeof process !== "undefined" ? process.env?.PROXYHAT_LOCAL_FORWARDER : undefined;
+  return !["0", "false", "off", "no"].includes((value ?? "").trim().toLowerCase());
 }

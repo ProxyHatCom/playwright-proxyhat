@@ -30,11 +30,16 @@ export interface ProxyHatForwarder {
  * Node process alive; still call `close()` when done.
  */
 export async function startLocalForwarder(upstream: PlaywrightProxy): Promise<ProxyHatForwarder> {
-  const url = new URL(upstream.server);
+  // Playwright reads a scheme-less server ("gate.proxyhat.com:8080") as http.
+  const serverUrl = upstream.server.includes("://") ? upstream.server : `http://${upstream.server}`;
+  const url = new URL(serverUrl);
+  if (!UPSTREAM_PROTOCOLS.has(url.protocol)) {
+    throw new Error(`playwright-proxyhat: unsupported proxy server "${upstream.server}" (use http:// or socks5://)`);
+  }
   // socks5h: let the gateway resolve hostnames (no local DNS leak).
   if (url.protocol === "socks5:") url.protocol = "socks5h:";
-  url.username = encodeURIComponent(upstream.username);
-  url.password = encodeURIComponent(upstream.password);
+  if (upstream.username) url.username = encodeURIComponent(upstream.username);
+  if (upstream.password) url.password = encodeURIComponent(upstream.password);
   const upstreamProxyUrl = url.toString();
 
   // Without its own agents proxy-chain uses Node's global one, which keeps
@@ -89,6 +94,9 @@ export async function startLocalForwarder(upstream: PlaywrightProxy): Promise<Pr
     },
   };
 }
+
+/** Upstream schemes proxy-chain can chain to (socks5 is rewritten to socks5h). */
+const UPSTREAM_PROTOCOLS = new Set(["http:", "https:", "socks5:", "socks5h:"]);
 
 /** Gateway sockets of one browser socket; closes new ones once dropped. */
 class GatewaySockets extends Set<Socket> {

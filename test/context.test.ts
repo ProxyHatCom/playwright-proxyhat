@@ -25,6 +25,12 @@ interface FakeContext {
   emitClose(): void;
 }
 
+/** Drop a fake server's connections and wait until it has closed. */
+function closeServer(server: http.Server | net.Server): Promise<void> {
+  if ("closeAllConnections" in server) server.closeAllConnections();
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
 /** A fake Playwright Browser that records every newContext call. */
 function fakeBrowser() {
   const calls: Array<Record<string, unknown>> = [];
@@ -110,6 +116,7 @@ async function eventually(check: () => boolean, ms: number): Promise<boolean> {
 
 afterEach(() => {
   listMock.mockReset();
+  vi.unstubAllEnvs();
 });
 
 describe("newProxyHatContext (default: local forwarder)", () => {
@@ -185,7 +192,11 @@ describe("proxyhatForwarder", () => {
           path: "example.com:443",
         });
         req.on("connect", (res, socket) => {
-          expect(res.statusCode).toBe(200);
+          if (res.statusCode !== 200) {
+            socket.destroy();
+            reject(new Error(`CONNECT ${res.statusCode}`));
+            return;
+          }
           socket.once("data", (chunk) => {
             resolve(chunk.toString());
             socket.destroy();
@@ -202,7 +213,7 @@ describe("proxyhatForwarder", () => {
     } finally {
       await forwarder.close();
       await forwarder.close(); // idempotent
-      upstream.close();
+      await closeServer(upstream);
     }
   });
 
@@ -233,7 +244,7 @@ describe("proxyhatForwarder", () => {
     } finally {
       for (const socket of upstreamSockets) socket.destroy();
       await forwarder.close();
-      upstream.close();
+      await closeServer(upstream);
     }
   });
 
@@ -278,7 +289,7 @@ describe("proxyhatForwarder", () => {
     } finally {
       for (const socket of upstreamSockets) socket.destroy();
       await forwarder.close();
-      upstream.close();
+      await closeServer(upstream);
     }
   });
 
@@ -322,7 +333,7 @@ describe("proxyhatForwarder", () => {
     } finally {
       for (const socket of upstreamSockets) socket.destroy();
       await forwarder.close();
-      upstream.close();
+      await closeServer(upstream);
     }
   });
 
@@ -366,7 +377,7 @@ describe("proxyhatForwarder", () => {
     } finally {
       for (const socket of upstreamSockets) socket.destroy();
       await forwarder.close();
-      upstream.close();
+      await closeServer(upstream);
     }
   });
 
@@ -404,15 +415,66 @@ describe("proxyhatForwarder", () => {
     } finally {
       await a.close();
       await b.close();
-      upstream.closeAllConnections();
-      upstream.close();
+      await closeServer(upstream);
     }
+  });
+
+  it("accepts a scheme-less server and sends no auth when there are no credentials", async () => {
+    const seen: string[] = [];
+    const upstream = http.createServer();
+    upstream.on("connect", (req, socket) => {
+      seen.push(String(req.headers["proxy-authorization"] ?? ""));
+      socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      socket.pipe(socket);
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    const upstreamPort = (upstream.address() as net.AddressInfo).port;
+
+    const { startLocalForwarder } = await import("../src/index.js");
+    // Playwright reads "host:port" as http; plain JS may leave the auth out.
+    const forwarder = await startLocalForwarder({ server: `127.0.0.1:${upstreamPort}` } as never);
+    try {
+      const tunnel = await connectThrough(portOf(forwarder.proxy.server));
+      tunnel.destroy();
+      expect(seen).toEqual([""]);
+    } finally {
+      await forwarder.close();
+      await closeServer(upstream);
+    }
+  });
+
+  it("rejects an upstream scheme it cannot chain to", async () => {
+    const { startLocalForwarder } = await import("../src/index.js");
+    await expect(startLocalForwarder({ server: "ftp://gate.proxyhat.com:21", username: "u", password: "p" })).rejects.toThrow(
+      "unsupported proxy server",
+    );
   });
 
   it("resolves credentials and returns { proxy, close }", async () => {
     const forwarder = await proxyhatForwarder({ username: "u", password: "p" });
     expect(forwarder.proxy.server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     await forwarder.close();
+  });
+});
+
+describe("newProxyHatContext: PROXYHAT_LOCAL_FORWARDER", () => {
+  it("=0 passes the gateway credentials to the browser (remote browsers)", async () => {
+    vi.stubEnv("PROXYHAT_LOCAL_FORWARDER", "0");
+    const browser = fakeBrowser();
+    await newProxyHatContext(browser, { username: "u", password: "p" });
+
+    const proxy = browser.calls[0].proxy as { server: string; username: string; password: string };
+    expect(proxy.server).toBe("http://gate.proxyhat.com:8080");
+    expect(proxy.password).toBe("p");
+  });
+
+  it("an explicit localForwarder: true wins over the environment", async () => {
+    vi.stubEnv("PROXYHAT_LOCAL_FORWARDER", "false");
+    const browser = fakeBrowser();
+    await newProxyHatContext(browser, { username: "u", password: "p", localForwarder: true });
+
+    expect((browser.calls[0].proxy as { server: string }).server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    browser.contexts[0].emitClose();
   });
 });
 

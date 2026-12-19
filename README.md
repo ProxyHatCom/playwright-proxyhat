@@ -53,6 +53,7 @@ Pass them explicitly or via environment variables — options win over env:
 | `subUser` | `PROXYHAT_SUBUSER` | Pick a specific sub-user by uuid or name (with an API key) |
 | `username` | `PROXYHAT_USERNAME` | Explicit gateway `proxy_username` (skips the API) |
 | `password` | `PROXYHAT_PASSWORD` | Explicit gateway `proxy_password` |
+| `localForwarder` | `PROXYHAT_LOCAL_FORWARDER` | `newProxyHatContext` only. Default on; `false` / `0` turns the local forwarder off (see [Why a local forwarder](#why-a-local-forwarder)) |
 
 ## Targeting
 
@@ -160,7 +161,12 @@ To get the old behaviour (credentials handed to Playwright), pass `localForwarde
 
 ### Remote browsers
 
-The forwarder listens on `127.0.0.1` of the machine running your script, and it never listens on other interfaces: an open port there would let anyone on the network spend your traffic. A browser on another host or in another container (`chromium.connect(...)`, `connectOverCDP(...)`, a browser grid) cannot reach it. For such a browser, either run `proxyhatForwarder()` on the same host or in the same container as the browser and launch it with `forwarder.proxy`, or pass `localForwarder: false`. The second option brings back the Google/YouTube hang described above.
+The forwarder listens on `127.0.0.1` of the machine running your script, and it never listens on other interfaces: an open port there would let anyone on the network spend your traffic. A browser on another host or in another container (`chromium.connect(...)`, `connectOverCDP(...)`, a browser grid) cannot reach it. For such a browser, either run `proxyhatForwarder()` on the same host or in the same container as the browser and launch it with `forwarder.proxy`, or pass `localForwarder: false` (or set `PROXYHAT_LOCAL_FORWARDER=0`, which turns it off for every `newProxyHatContext` call without an explicit `localForwarder`). The second option brings back the Google/YouTube hang described above.
+
+### Things to know
+
+- The forwarder needs no password, so any process on the same machine that finds its port can send traffic through it on your account. On a machine you share with people you do not trust (a multi-user box, or a CI runner that runs other people's jobs side by side), use `localForwarder: false`.
+- The forwarder runs in your script's Node process. Long synchronous work in the script, such as parsing a huge page or a CPU-heavy loop, pauses the browser's network traffic until it ends. Move heavy work to a worker thread or another process.
 
 ## Parallel use
 
